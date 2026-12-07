@@ -8,9 +8,11 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-07
+
 ### Changed
 
-- Update `clap-sys` to v0.6.1 (CLAP 1.2.11) via [`lxndrbe/clap-sys`](https://github.com/lxndrbe/clap-sys) (`clap-1.2.11`).
+- Update `clap-sys` to v0.6.1 (CLAP 1.2.11) via [`lxndrbe/clap-sys`](https://github.com/lxndrbe/clap-sys).
 
 ## [0.4.2] - 2026-11-18
 
