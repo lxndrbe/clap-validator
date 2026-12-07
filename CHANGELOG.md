@@ -10,7 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Switch `clap-sys` 0.6.0 dependency from git to crates.io.
+- Update `clap-sys` to v0.6.1 (CLAP 1.2.11) via [`lxndrbe/clap-sys`](https://github.com/lxndrbe/clap-sys) (`clap-1.2.11`).
 
 ## [0.4.2] - 2026-11-18
 
