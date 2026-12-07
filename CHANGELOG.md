@@ -13,6 +13,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Name CI archives from all git tags so inner tarballs match the release version.
 - Pack the macOS universal binary at the tarball root instead of under `binaries/`.
 - Accept Windows absolute paths in preset discovery locations.
+- Fill and seek `bar_start`/`bar_number` on transport events, matching upstream.
 
 ### Changed
 
