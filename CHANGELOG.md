@@ -8,6 +8,16 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Name CI archives from all git tags so inner tarballs match the release version.
+- Pack the macOS universal binary at the tarball root instead of under `binaries/`.
+- Accept Windows absolute paths in preset discovery locations.
+
+### Changed
+
+- Bump remaining GitHub Actions (`upload-artifact`, `download-artifact`, universal checkout) to v6.
+
 ## [0.4.3] - 2026-12-07
 
 ### Changed
