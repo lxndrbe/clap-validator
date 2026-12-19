@@ -56,6 +56,23 @@ pub enum CallbackEvent {
         location: LocationValue,
         load_key: Option<String>,
     },
+
+    /// clap_host_param_hovered::update()
+    ParamHovered {
+        param_id: u32,
+    },
+
+    /// clap_host_params_origin::changed()
+    ParamsOriginChanged,
+
+    /// clap_host_flush_events::request_flush()
+    RequestFlushEvents,
+
+    /// clap_host_embedded_hardware::routing_changed()
+    EmbeddedHardwareRoutingChanged,
+
+    /// clap_host_embedded_hardware::request_process_main_thread()
+    EmbeddedHardwareRequestProcessMainThread,
 }
 
 /// The plugin's current lifecycle state. This is checked extensively to ensure that the plugin is

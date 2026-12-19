@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 mod descriptor;
+mod draft;
 mod layout;
 mod params;
 mod processing;
@@ -69,6 +70,11 @@ pub enum PluginInstanceTestCase {
     TransportNull,
     TransportFuzz,
     TransportFuzzSampleAccurate,
+    ParamsOriginQuery,
+    FlushEventsBasic,
+    BackgroundActivationQuery,
+    BackgroundStateContextQuery,
+    EmbeddedHardwareQuery,
 }
 
 impl PluginInstanceTestCase {
@@ -249,6 +255,26 @@ impl PluginInstanceTestCase {
                  the test if it doesn't produce any infinite or NaN values, and doesn't crash.",
                 Self::TransportFuzz
             ),
+            Self::ParamsOriginQuery => String::from(
+                "If the plugin implements the 'params-origin' draft, asserts that reported origins sit inside the \
+                 parameter range and are integers for stepped parameters. Skipped if the draft is missing.",
+            ),
+            Self::FlushEventsBasic => String::from(
+                "If the plugin implements the 'flush-events' draft, flushes empty event queues while inactive. Skipped \
+                 if the draft is missing.",
+            ),
+            Self::BackgroundActivationQuery => String::from(
+                "Queries the 'background-activation' draft. Skipped if the plugin does not implement it. Does not \
+                 activate the plugin on a background thread.",
+            ),
+            Self::BackgroundStateContextQuery => String::from(
+                "Queries the 'background-state-context' draft. Skipped if the plugin does not implement it. Does not \
+                 save or load state on a background thread.",
+            ),
+            Self::EmbeddedHardwareQuery => String::from(
+                "Queries the 'embedded-hardware' draft. Skipped if the plugin does not implement it. The host advertises \
+                 zero devices.",
+            ),
         }
     }
 
@@ -307,6 +333,11 @@ impl PluginInstanceTestCase {
             Self::TransportNull => transport::test_transport_null(library, plugin_id),
             Self::TransportFuzz => transport::test_transport_fuzz(library, plugin_id),
             Self::TransportFuzzSampleAccurate => transport::test_transport_fuzz_sample_accurate(library, plugin_id),
+            Self::ParamsOriginQuery => draft::test_params_origin_query(library, plugin_id),
+            Self::FlushEventsBasic => draft::test_flush_events_basic(library, plugin_id),
+            Self::BackgroundActivationQuery => draft::test_background_activation_query(library, plugin_id),
+            Self::BackgroundStateContextQuery => draft::test_background_state_context_query(library, plugin_id),
+            Self::EmbeddedHardwareQuery => draft::test_embedded_hardware_query(library, plugin_id),
         }
     }
 }

@@ -8,6 +8,19 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Host support and skippable query tests for CLAP 1.2.9–1.2.11 drafts:
+  `params-origin`, `flush-events`, `param-hovered`, `background-progress`,
+  `background-activation`, `background-state-context`, and `embedded-hardware`.
+  Plugins that do not implement a draft skip. The host advertises zero
+  embedded-hardware devices.
+
+### Changed
+
+- Depend on `lx-aura-clap-sys` 0.7.0 from crates.io (CLAP 1.2.11) instead of
+  the `lxndrbe/clap-sys` git fork.
+
 ### Fixed
 
 - Name CI archives from all git tags so inner tarballs match the release version.

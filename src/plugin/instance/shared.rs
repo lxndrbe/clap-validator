@@ -3,9 +3,11 @@ use crate::cli::tracing::{Span, record};
 use crate::plugin::ext::Extension;
 use crate::plugin::ext::audio_ports::AudioPorts;
 use crate::plugin::ext::audio_ports_config::AudioPortsConfig;
+use crate::plugin::ext::flush_events::FlushEvents;
 use crate::plugin::ext::latency::Latency;
 use crate::plugin::ext::note_ports::NotePorts;
 use crate::plugin::ext::params::{Params, ParamsRescan};
+use crate::plugin::ext::params_origin::ParamsOrigin;
 use crate::plugin::ext::preset_load::PresetLoad;
 use crate::plugin::ext::state::State;
 use crate::plugin::ext::tail::Tail;
@@ -15,8 +17,15 @@ use crate::plugin::instance::{CallbackEvent, Plugin, PluginStatus};
 use crate::plugin::preset_discovery::LocationValue;
 use crate::plugin::util::{self, CHECK_POINTER, Proxy, Proxyable, clap_call, cstr_ptr_to_string, validator_version};
 use anyhow::{Context, Result};
+use clap_sys::color::clap_color;
+use clap_sys::events::clap_event_header;
 use clap_sys::ext::audio_ports::*;
 use clap_sys::ext::audio_ports_config::{CLAP_EXT_AUDIO_PORTS_CONFIG, clap_host_audio_ports_config};
+use clap_sys::ext::draft::background_progress::{CLAP_EXT_BACKGROUND_PROGRESS, clap_host_background_progress};
+use clap_sys::ext::draft::embedded_hardware::*;
+use clap_sys::ext::draft::flush_events::{CLAP_EXT_FLUSH_EVENTS, clap_host_flush_events};
+use clap_sys::ext::draft::param_hovered::{CLAP_EXT_PARAM_HOVERED, clap_host_param_hovered};
+use clap_sys::ext::draft::params_origin::{CLAP_EXT_PARAMS_ORIGIN, clap_host_params_origin};
 use clap_sys::ext::latency::*;
 use clap_sys::ext::log::*;
 use clap_sys::ext::note_ports::*;
@@ -380,6 +389,42 @@ impl PluginShared {
         rescan: Some(Self::ext_audio_ports_config_rescan),
     };
 
+    const EXT_PARAM_HOVERED: clap_host_param_hovered = clap_host_param_hovered {
+        update: Some(Self::ext_param_hovered_update),
+    };
+
+    const EXT_PARAMS_ORIGIN: clap_host_params_origin = clap_host_params_origin {
+        changed: Some(Self::ext_params_origin_changed),
+    };
+
+    const EXT_FLUSH_EVENTS: clap_host_flush_events = clap_host_flush_events {
+        request_flush: Some(Self::ext_flush_events_request_flush),
+    };
+
+    const EXT_BACKGROUND_PROGRESS: clap_host_background_progress = clap_host_background_progress {
+        is_canceled: Some(Self::ext_background_progress_is_canceled),
+        progress: Some(Self::ext_background_progress_progress),
+    };
+
+    const EXT_EMBEDDED_HARDWARE: clap_host_embedded_hardware = clap_host_embedded_hardware {
+        count_devices: Some(Self::ext_embedded_hardware_count_devices),
+        get_device: Some(Self::ext_embedded_hardware_get_device),
+        count_panels: Some(Self::ext_embedded_hardware_count_panels),
+        get_panel: Some(Self::ext_embedded_hardware_get_panel),
+        count_elements: Some(Self::ext_embedded_hardware_count_elements),
+        get_element: Some(Self::ext_embedded_hardware_get_element),
+        get_element_detail: Some(Self::ext_embedded_hardware_get_element_detail),
+        get_input_state: Some(Self::ext_embedded_hardware_get_input_state),
+        routing_changed: Some(Self::ext_embedded_hardware_routing_changed),
+        request_process_main_thread: Some(Self::ext_embedded_hardware_request_process_main_thread),
+        get_time_ns: Some(Self::ext_embedded_hardware_get_time_ns),
+        set_pixels: Some(Self::ext_embedded_hardware_set_pixels),
+        display_request_frame: Some(Self::ext_embedded_hardware_display_request_frame),
+        request_quit: Some(Self::ext_embedded_hardware_request_quit),
+        get_property: Some(Self::ext_embedded_hardware_get_property),
+        display_is_api_supported: Some(Self::ext_embedded_hardware_display_is_api_supported),
+    };
+
     unsafe extern "C" fn clap_get_extension(host: *const clap_host, extension_id: *const c_char) -> *const c_void {
         let extension_id_cstr = if extension_id.is_null() {
             None
@@ -429,6 +474,16 @@ impl PluginShared {
                     &Self::EXT_VOICE_INFO as *const _ as *const c_void
                 } else if extension_id_cstr == CLAP_EXT_AUDIO_PORTS_CONFIG {
                     &Self::EXT_AUDIO_PORTS_CONFIG as *const _ as *const c_void
+                } else if extension_id_cstr == CLAP_EXT_PARAM_HOVERED {
+                    &Self::EXT_PARAM_HOVERED as *const _ as *const c_void
+                } else if extension_id_cstr == CLAP_EXT_PARAMS_ORIGIN {
+                    &Self::EXT_PARAMS_ORIGIN as *const _ as *const c_void
+                } else if extension_id_cstr == CLAP_EXT_FLUSH_EVENTS {
+                    &Self::EXT_FLUSH_EVENTS as *const _ as *const c_void
+                } else if extension_id_cstr == CLAP_EXT_BACKGROUND_PROGRESS {
+                    &Self::EXT_BACKGROUND_PROGRESS as *const _ as *const c_void
+                } else if extension_id_cstr == CLAP_EXT_EMBEDDED_HARDWARE {
+                    &Self::EXT_EMBEDDED_HARDWARE as *const _ as *const c_void
                 } else {
                     std::ptr::null()
                 };
@@ -858,6 +913,196 @@ impl PluginShared {
             });
 
             Ok(true)
+        })
+        .unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_param_hovered_update(host: *const clap_host, hovered_param_id: clap_id) {
+        let span = Span::begin(
+            "clap_host_param_hovered::update",
+            record! { param_id: hovered_param_id },
+        );
+
+        Self::wrap(host, span.name(), |this| {
+            this.assert_main_thread()?;
+            this.callback_sender
+                .send(CallbackEvent::ParamHovered {
+                    param_id: hovered_param_id,
+                })
+                .unwrap();
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_params_origin_changed(host: *const clap_host) {
+        let span = Span::begin("clap_host_params_origin::changed", ());
+
+        Self::wrap(host, span.name(), |this| {
+            this.assert_main_thread()?;
+            this.assert_has_extension::<ParamsOrigin>()?;
+            this.callback_sender.send(CallbackEvent::ParamsOriginChanged).unwrap();
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_flush_events_request_flush(host: *const clap_host) {
+        let span = Span::begin("clap_host_flush_events::request_flush", ());
+
+        Self::wrap(host, span.name(), |this| {
+            this.assert_not_audio_thread()?;
+            this.assert_has_extension::<FlushEvents>()?;
+            this.callback_sender.send(CallbackEvent::RequestFlushEvents).unwrap();
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_background_progress_is_canceled(host: *const clap_host) -> bool {
+        Self::wrap(host, "clap_host_background_progress::is_canceled", |_this| Ok(false)).unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_background_progress_progress(host: *const clap_host, progress: f64, msg: *const c_char) {
+        let msg = match unsafe { cstr_ptr_to_string(msg) } {
+            Ok(Some(msg)) => msg,
+            Ok(None) => String::new(),
+            Err(_) => "<invalid utf-8>".into(),
+        };
+
+        Self::wrap(host, "clap_host_background_progress::progress", |_this| {
+            log::debug!(target: "plugin::background-progress", "{progress:.3} {msg}");
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_count_devices(host: *const clap_host) -> u32 {
+        Self::wrap(host, "clap_host_embedded_hardware::count_devices", |_this| Ok(0)).unwrap_or(0)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_device(
+        host: *const clap_host,
+        _index: u32,
+        _info: *mut clap_embedded_hardware_device_info,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::get_device", |_this| Ok(false)).unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_count_panels(host: *const clap_host, _device_id: clap_id) -> u32 {
+        Self::wrap(host, "clap_host_embedded_hardware::count_panels", |_this| Ok(0)).unwrap_or(0)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_panel(
+        host: *const clap_host,
+        _device_id: clap_id,
+        _index: u32,
+        _panel: *mut clap_embedded_hardware_panel_info,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::get_panel", |_this| Ok(false)).unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_count_elements(host: *const clap_host, _panel_id: clap_id) -> u32 {
+        Self::wrap(host, "clap_host_embedded_hardware::count_elements", |_this| Ok(0)).unwrap_or(0)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_element(
+        host: *const clap_host,
+        _panel_id: clap_id,
+        _index: u32,
+        _element: *mut clap_embedded_hardware_element_info,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::get_element", |_this| Ok(false)).unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_element_detail(
+        host: *const clap_host,
+        _element_id: clap_id,
+        _detail_type: clap_embedded_hardware_detail_type,
+        _detail: *mut clap_embedded_hardware_detail_header,
+        _capacity: u32,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::get_element_detail", |_this| {
+            Ok(false)
+        })
+        .unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_input_state(
+        host: *const clap_host,
+        _element_id: clap_id,
+        _event_type: clap_embedded_hardware_event_type,
+        _state: *mut clap_event_header,
+        _capacity: u32,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::get_input_state", |_this| Ok(false)).unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_routing_changed(host: *const clap_host) {
+        let span = Span::begin("clap_host_embedded_hardware::routing_changed", ());
+        Self::wrap(host, span.name(), |this| {
+            this.callback_sender
+                .send(CallbackEvent::EmbeddedHardwareRoutingChanged)
+                .unwrap();
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_request_process_main_thread(host: *const clap_host) {
+        let span = Span::begin("clap_host_embedded_hardware::request_process_main_thread", ());
+        Self::wrap(host, span.name(), |this| {
+            this.callback_sender
+                .send(CallbackEvent::EmbeddedHardwareRequestProcessMainThread)
+                .unwrap();
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_time_ns(host: *const clap_host) -> u64 {
+        Self::wrap(host, "clap_host_embedded_hardware::get_time_ns", |_this| Ok(0)).unwrap_or(0)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_set_pixels(
+        host: *const clap_host,
+        _element_id: clap_id,
+        _first: u32,
+        _count: u32,
+        _colors: *const clap_color,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::set_pixels", |_this| Ok(false)).unwrap_or(false)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_display_request_frame(host: *const clap_host, _display_id: clap_id) {
+        Self::wrap(host, "clap_host_embedded_hardware::display_request_frame", |_this| {
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_request_quit(host: *const clap_host, reason: *const c_char) {
+        let reason = match unsafe { cstr_ptr_to_string(reason) } {
+            Ok(Some(reason)) => reason,
+            Ok(None) => String::new(),
+            Err(_) => "<invalid utf-8>".into(),
+        };
+        Self::wrap(host, "clap_host_embedded_hardware::request_quit", |_this| {
+            log::debug!(target: "plugin::embedded-hardware", "request_quit: {reason}");
+            Ok(())
+        });
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_get_property(
+        host: *const clap_host,
+        _id: clap_id,
+        _key: *const c_char,
+        _value: *mut c_char,
+        _capacity: u32,
+    ) -> i32 {
+        Self::wrap(host, "clap_host_embedded_hardware::get_property", |_this| Ok(0)).unwrap_or(0)
+    }
+
+    unsafe extern "C" fn ext_embedded_hardware_display_is_api_supported(
+        host: *const clap_host,
+        _display_id: clap_id,
+        _api: *const c_char,
+    ) -> bool {
+        Self::wrap(host, "clap_host_embedded_hardware::display_is_api_supported", |_this| {
+            Ok(false)
         })
         .unwrap_or(false)
     }
