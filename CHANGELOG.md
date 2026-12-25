@@ -8,6 +8,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-25
+
 ### Added
 
 - Host support and skippable query tests for CLAP 1.2.9–1.2.11 drafts:
@@ -20,17 +22,17 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Depend on `lx-aura-clap-sys` 0.7.0 from crates.io (CLAP 1.2.11) instead of
   the `lxndrbe/clap-sys` git fork.
+- Bump remaining GitHub Actions (`upload-artifact`, `download-artifact`, universal checkout) to v6.
 
 ### Fixed
 
+- Continue `process-varying-sample-rates` after a clean `activate() -> false` refusal,
+  list refused and successfully processed rates in the failure report, and still fail
+  the test when any rate was refused ([#57](https://github.com/free-audio/clap-validator/issues/57)).
 - Name CI archives from all git tags so inner tarballs match the release version.
 - Pack the macOS universal binary at the tarball root instead of under `binaries/`.
 - Accept Windows absolute paths in preset discovery locations.
 - Fill and seek `bar_start`/`bar_number` on transport events, matching upstream.
-
-### Changed
-
-- Bump remaining GitHub Actions (`upload-artifact`, `download-artifact`, universal checkout) to v6.
 
 ## [0.4.3] - 2026-12-07
 
